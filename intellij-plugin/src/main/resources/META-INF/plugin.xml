@@ -15,7 +15,7 @@
 
     <projectListeners>
         <listener class="ch.moldexj.debugger.MoldableExceptionDebuggerManagerListener"
-                  topic="com.intellij.xdebugger.XDebuggerManagerListener"/>
+                  topic="com.intellij.debugger.impl.DebuggerManagerListener"/>
     </projectListeners>
 
     <extensions defaultExtensionNs="com.intellij">

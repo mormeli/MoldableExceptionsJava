@@ -125,7 +125,7 @@ public final class MoldableViewsDialog extends DialogWrapper {
         JPanel left = new JPanel(new BorderLayout());
         left.add(ScrollPaneFactory.createScrollPane(chainList), BorderLayout.CENTER);
         if (!snapshot.notes.isEmpty()) {
-            JBLabel notes = new JBLabel("<html>" + escape(String.join("\n", snapshot.notes)).replace("\n", "<br>") + "</html>");
+            JBLabel notes = new JBLabel("<html>" + StringUtil.escapeXmlEntities(String.join("\n", snapshot.notes)).replace("\n", "<br>") + "</html>");
             notes.setForeground(UIUtil.getContextHelpForeground());
             notes.setBorder(JBUI.Borders.empty(6));
             left.add(notes, BorderLayout.SOUTH);
@@ -156,7 +156,8 @@ public final class MoldableViewsDialog extends DialogWrapper {
             return;
         }
 
-        JBLabel header = new JBLabel("<html><b>" + escape(node.type) + "</b><br>" + escape(node.message) + "</html>");
+        JBLabel header = new JBLabel("<html><b>" + StringUtil.escapeXmlEntities(StringUtil.notNullize(node.type)) + "</b><br>"
+                + StringUtil.escapeXmlEntities(StringUtil.notNullize(node.message)) + "</html>");
         header.setBorder(JBUI.Borders.empty(4, 6, 8, 6));
         header.setCopyable(true);
         detailPanel.add(header, BorderLayout.NORTH);
@@ -204,7 +205,7 @@ public final class MoldableViewsDialog extends DialogWrapper {
         if (view.expected == null || view.expected.isBlank() || view.actual == null || view.actual.isBlank()) {
             return createText("The PDF diff needs the paths of both the expected and the actual file.");
         }
-        PdfDiffPanel pdfDiffPanel = new PdfDiffPanel();
+        PdfDiffPanel pdfDiffPanel = new PdfDiffPanel(project);
         pdfDiffPanel.compare(Path.of(view.expected), Path.of(view.actual));
         return pdfDiffPanel;
     }
@@ -292,7 +293,7 @@ public final class MoldableViewsDialog extends DialogWrapper {
                     StringBuilder tips = new StringBuilder();
                     for (ExceptionSnapshot.Span span : spans) {
                         if (span.tooltip != null && !span.tooltip.isEmpty() && span.start <= offset && offset < span.end) {
-                            tips.append(tips.length() == 0 ? "" : "<br>").append(escape(span.tooltip));
+                            tips.append(tips.length() == 0 ? "" : "<br>").append(StringUtil.escapeXmlEntities(span.tooltip));
                         }
                     }
                     tip = tips.length() == 0 ? null : "<html>" + tips + "</html>";
@@ -358,12 +359,5 @@ public final class MoldableViewsDialog extends DialogWrapper {
             });
         }
         return ScrollPaneFactory.createScrollPane(table);
-    }
-
-    private static String escape(@Nullable String text) {
-        if (text == null) {
-            return "";
-        }
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 }

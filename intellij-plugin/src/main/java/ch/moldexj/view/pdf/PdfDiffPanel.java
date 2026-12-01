@@ -7,6 +7,9 @@ import com.intellij.openapi.actionSystem.DataKey;
 import com.intellij.openapi.actionSystem.DataSink;
 import com.intellij.openapi.actionSystem.UiDataProvider;
 import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.openapi.progress.ProgressIndicator;
+import com.intellij.openapi.progress.Task;
+import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.util.ClassLoaderUtil;
 import com.intellij.ui.JBColor;
@@ -23,18 +26,19 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.concurrent.ExecutionException;
 
 /**
  * Embeddable Swing component that shows the visual diff of two PDFs made by pdfcompare.
@@ -72,6 +76,7 @@ public class PdfDiffPanel extends JBPanel<PdfDiffPanel> implements UiDataProvide
      */
     private static final int DPI = 150;
 
+    private final @Nullable Project project;
     private final ImageCanvas canvas = new ImageCanvas();
     private final JBScrollPane scroll = new JBScrollPane(canvas);
     private final JBLabel pageLabel = new JBLabel("–");
@@ -87,8 +92,10 @@ public class PdfDiffPanel extends JBPanel<PdfDiffPanel> implements UiDataProvide
     private int pageRequest = 0;                             // only the newest page render may show its image
     private double zoom = 72.0 / DPI;
 
-    public PdfDiffPanel() {
+    /** @param project where the progress of comparing and rendering is shown */
+    public PdfDiffPanel(@Nullable Project project) {
         super(new BorderLayout());
+        this.project = project;
 
         ActionManager actions = ActionManager.getInstance();
         toolbar = actions.createActionToolbar("MoldablePdfDiff", (ActionGroup) actions.getAction("Moldable.PdfDiff.Toolbar"), true);
@@ -122,27 +129,34 @@ public class PdfDiffPanel extends JBPanel<PdfDiffPanel> implements UiDataProvide
         this.expected = expected;
         this.actual = actual;
         setBusy(true);
-        new SwingWorker<DiffPages, Void>() {
-            @Override protected DiffPages doInBackground() throws Exception {
-                // pdfcompare loads its reference.conf through the context class loader,
-                // which in the IDE is the platform's and cannot see the plugin's jars.
-                return ClassLoaderUtil.computeWithClassLoader(PdfDiffPanel.class.getClassLoader(), () ->
-                        new PdfComparator<>(expected, actual, new DiffPages())
-                                .withEnvironment(new SimpleEnvironment().setDPI(DPI).setAddEqualPagesToResult(false))
-                                .compare());
-            }
-            @Override protected void done() {
-                setBusy(false);
+        // Not cancellable: pdfcompare does not check for cancellation.
+        new Task.Backgroundable(project, "Comparing " + expected.getFileName() + " with " + actual.getFileName(), false) {
+            private DiffPages diff;
+
+            @Override public void run(@NotNull ProgressIndicator indicator) {
                 try {
-                    setResult(get());
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                } catch (ExecutionException ex) {
-                    LOG.warn("Comparing " + expected + " with " + actual + " failed", ex.getCause());
-                    status.setText("Error: " + ex.getCause());
+                    // pdfcompare loads its reference.conf through the context class loader,
+                    // which in the IDE is the platform's and cannot see the plugin's jars.
+                    diff = ClassLoaderUtil.computeWithClassLoader(PdfDiffPanel.class.getClassLoader(), () ->
+                            new PdfComparator<>(expected, actual, new DiffPages())
+                                    .withEnvironment(new SimpleEnvironment().setDPI(DPI).setAddEqualPagesToResult(false))
+                                    .compare());
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
                 }
             }
-        }.execute();
+            @Override public void onSuccess() {
+                setResult(diff);
+            }
+            @Override public void onThrowable(@NotNull Throwable error) {
+                Throwable cause = error instanceof UncheckedIOException ? error.getCause() : error;
+                LOG.warn("Comparing " + expected + " with " + actual + " failed", cause);
+                status.setText("Error: " + cause);
+            }
+            @Override public void onFinished() {
+                setBusy(false);
+            }
+        }.queue();
     }
 
     public void setView(View view) { viewBox.setSelectedItem(view); }
@@ -198,22 +212,26 @@ public class PdfDiffPanel extends JBPanel<PdfDiffPanel> implements UiDataProvide
             if (view == View.EXPECTED || view == View.ACTUAL) {
                 // Only the diff images are kept; the original pages are rendered when asked for.
                 Path file = view == View.EXPECTED ? expected : actual;
-                new SwingWorker<BufferedImage, Void>() {
-                    @Override protected BufferedImage doInBackground() throws IOException {
-                        return renderPage(file, page);
-                    }
-                    @Override protected void done() {
-                        if (request != pageRequest) return;
+                new Task.Backgroundable(project, "Rendering page " + (page + 1) + " of " + file.getFileName(), false) {
+                    private BufferedImage image;
+
+                    @Override public void run(@NotNull ProgressIndicator indicator) {
                         try {
-                            display(get());
-                        } catch (InterruptedException ex) {
-                            Thread.currentThread().interrupt();
-                        } catch (ExecutionException ex) {
-                            LOG.warn("Rendering page " + (page + 1) + " of " + file + " failed", ex.getCause());
-                            status.setText("Error: " + ex.getCause());
+                            image = renderPage(file, page);
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
                         }
                     }
-                }.execute();
+                    @Override public void onSuccess() {
+                        if (request == pageRequest) display(image);
+                    }
+                    @Override public void onThrowable(@NotNull Throwable error) {
+                        if (request != pageRequest) return;
+                        Throwable cause = error instanceof UncheckedIOException ? error.getCause() : error;
+                        LOG.warn("Rendering page " + (page + 1) + " of " + file + " failed", cause);
+                        status.setText("Error: " + cause);
+                    }
+                }.queue();
             } else {
                 display(result.diffImages.get(page));
             }

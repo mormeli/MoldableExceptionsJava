@@ -1,12 +1,10 @@
 package ch.moldexj.debugger;
 
 import com.intellij.debugger.engine.DebugProcessImpl;
-import com.intellij.debugger.engine.JavaDebugProcess;
+import com.intellij.debugger.impl.DebuggerManagerListener;
+import com.intellij.debugger.impl.DebuggerSession;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
-import com.intellij.xdebugger.XDebugProcess;
-import com.intellij.xdebugger.XDebuggerManagerListener;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Opens the moldable views automatically when the debugger stops on an exception breakpoint and the exception's
@@ -17,7 +15,7 @@ import org.jetbrains.annotations.NotNull;
  * exceptions without any breakpoint. The JVM decides at the throw whether an exception will be caught, so that stop
  * is at the throw itself, with the program alive, and the snapshot can run there.
  */
-public final class MoldableExceptionDebuggerManagerListener implements XDebuggerManagerListener {
+public final class MoldableExceptionDebuggerManagerListener implements DebuggerManagerListener {
 
     private static final Logger LOG = Logger.getInstance(MoldableExceptionDebuggerManagerListener.class);
 
@@ -29,15 +27,15 @@ public final class MoldableExceptionDebuggerManagerListener implements XDebugger
         this.project = project;
     }
 
+    /**
+     * A Java debug session was created, before its VM attaches. Not {@code sessionAttached}: IntelliJ fires that later
+     * on the UI thread, when the program already runs, so an early uncaught exception would be missed.
+     */
     @Override
-    public void processStarted(@NotNull XDebugProcess debugProcess) {
-        LOG.info("Moldable Exceptions: debug process started: " + debugProcess.getClass().getName());
+    public void sessionCreated(DebuggerSession session) {
+        LOG.info("Moldable Exceptions: debugger session created: " + session.getSessionName());
 
-        if (!(debugProcess instanceof JavaDebugProcess)) {
-            return;
-        }
-
-        DebugProcessImpl debuggeeProcess = ((JavaDebugProcess) debugProcess).getDebuggerSession().getProcess();
+        DebugProcessImpl debuggeeProcess = session.getProcess();
         // The listener lives as long as the debug process; it is dropped with it.
         debuggeeProcess.addDebugProcessListener(new MoldableDebugProcessListener(project, debuggeeProcess));
 

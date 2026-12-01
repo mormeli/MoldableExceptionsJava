@@ -4,7 +4,6 @@ import ch.moldexj.data.AnnotationData;
 import ch.moldexj.data.DebuggerDataProvider;
 import ch.moldexj.data.ProviderContext;
 import ch.moldexj.data.ProvidedValue;
-import com.esotericsoftware.kryo.kryo5.util.Null;
 import com.intellij.debugger.NoDataException;
 import com.intellij.debugger.SourcePosition;
 import com.intellij.debugger.engine.DebugProcess;
@@ -16,10 +15,10 @@ import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.ProjectFileIndex;
-import com.intellij.openapi.util.TextRange;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiFile;
+import com.intellij.util.DocumentUtil;
 import com.sun.jdi.Location;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -73,10 +72,7 @@ public class PsiQueryProvider implements DebuggerDataProvider<PsiQueryArguments>
             return null;
         }
 
-        return document.getText(new TextRange(
-                document.getLineStartOffset(pos.getLine()),
-                document.getLineEndOffset(pos.getLine())
-        ));
+        return document.getText(DocumentUtil.getLineTextRange(document, pos.getLine()));
     }
 
     private static Optional<SourcePosition> tryGetSourcePosition(

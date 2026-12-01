@@ -9,7 +9,9 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiManager;
 import com.intellij.psi.search.GlobalSearchScope;
+import com.intellij.psi.util.ClassUtil;
 import com.intellij.util.concurrency.AppExecutorUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -69,29 +71,37 @@ final class SourceNavigator {
     }
 
     private static @Nullable Place find(Project project, List<ExceptionSnapshot.Frame> frames) {
-        JavaPsiFacade psi = JavaPsiFacade.getInstance(project);
+        PsiManager manager = PsiManager.getInstance(project);
         GlobalSearchScope scope = GlobalSearchScope.projectScope(project);
         Set<String> notInProject = new HashSet<>();
         for (ExceptionSnapshot.Frame frame : frames) {
-            if (frame == null || frame.className == null) {
+            if (frame == null || frame.className == null || frame.className.isEmpty()
+                    || notInProject.contains(frame.className)) {
                 continue;
             }
-            // Nested, anonymous and lambda classes (Outer$Inner, Outer$1) are in the file of the outer class.
-            int nested = frame.className.indexOf('$');
-            String outer = nested < 0 ? frame.className : frame.className.substring(0, nested);
-            if (outer.isEmpty() || notInProject.contains(outer)) {
-                continue;
-            }
-            PsiClass psiClass = psi.findClass(outer, scope);
+            PsiClass psiClass = findClass(manager, frame.className, scope);
             PsiFile file = psiClass == null ? null : psiClass.getContainingFile();
             VirtualFile virtualFile = file == null ? null : file.getVirtualFile();
             if (virtualFile == null) {
-                notInProject.add(outer);
+                notInProject.add(frame.className);
                 continue;
             }
             return new Place(virtualFile, frame.line, psiClass.getTextOffset());
         }
         return null;
+    }
+
+    /**
+     * The class of a binary name (Outer$Inner, Outer$1) in the project's sources. A name that has no class in the
+     * source (a synthetic one) falls back to the outer class, which is in the same file.
+     */
+    private static @Nullable PsiClass findClass(PsiManager manager, String binaryName, GlobalSearchScope scope) {
+        PsiClass psiClass = ClassUtil.findPsiClass(manager, binaryName, null, true, scope);
+        int nested = binaryName.indexOf('$');
+        if (psiClass == null && nested > 0) {
+            psiClass = JavaPsiFacade.getInstance(manager.getProject()).findClass(binaryName.substring(0, nested), scope);
+        }
+        return psiClass;
     }
 
     /**
