@@ -24,7 +24,7 @@ import java.util.Map;
 
 /**
  * Turns provided values into what {@code ExceptionMolder.mold(plan, data, handles)} takes: one byte[] with
- * all data, read by {@code InjectedValues} in moldable-snapshot-rt (the tags are documented there), and one list of
+ * all data, read by {@code InjectedValues} in moldable-views-rt (the tags are documented there), and one list of
  * the live objects it refers to. Two mirrors in the debugged JVM, however large the data.
  */
 public final class DebuggeeMarshaller {

@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The class files of moldable-snapshot-rt, as listed in its {@value #LIST}, in an order the debugged JVM can define
+ * The class files of moldable-views-rt, as listed in its {@value #LIST}, in an order the debugged JVM can define
  * them: a superclass or interface of the module before the classes that extend it. Other references between the
  * classes are resolved lazily, when the code runs, and need no order.
  */

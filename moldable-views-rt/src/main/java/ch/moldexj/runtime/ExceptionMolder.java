@@ -57,10 +57,11 @@ public final class ExceptionMolder {
     private ExceptionMolder() {
     }
 
-    /***
+    /**
      * Finds the views of the chain and the debugger data they need. Never throws: problems end up in the notes.
-     * @param root The throwable to collect thew MoldPlan for.
-     * @return The {@see MoldPlan} which is used to create the final view.
+     *
+     * @param root the throwable to collect the plan for
+     * @return the {@link MoldPlan} that {@code mold} turns into the snapshot
      */
     public static MoldPlan plan(Throwable root) {
         List<String> diagnostics = new ArrayList<>();

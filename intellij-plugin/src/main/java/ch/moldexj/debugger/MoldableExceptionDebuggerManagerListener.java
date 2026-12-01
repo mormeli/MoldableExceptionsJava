@@ -3,23 +3,13 @@ package ch.moldexj.debugger;
 import com.intellij.debugger.engine.DebugProcessImpl;
 import com.intellij.debugger.impl.DebuggerManagerListener;
 import com.intellij.debugger.impl.DebuggerSession;
-import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 
 /**
- * Opens the moldable views automatically when the debugger stops on an exception breakpoint and the exception's
- * chain contains an exception that declares its own views. This is the Glamorous Toolkit behavior: the exception
- * changes what the debugger shows.
- *
- * <p>It also installs {@link UncaughtMoldableExceptionRequestor}, which makes the debugger stop at uncaught moldable
- * exceptions without any breakpoint. The JVM decides at the throw whether an exception will be caught, so that stop
- * is at the throw itself, with the program alive, and the snapshot can run there.
+ * Hooks the plugin into every Java debug session of the project: adds a {@link MoldableDebugProcessListener} to the
+ * session's debug process, which does the actual work.
  */
 public final class MoldableExceptionDebuggerManagerListener implements DebuggerManagerListener {
-
-    private static final Logger LOG = Logger.getInstance(MoldableExceptionDebuggerManagerListener.class);
-
-    public static final String ENABLED_KEY = "moldable.exceptions.autoOpen";
 
     private final Project project;
 
@@ -33,12 +23,8 @@ public final class MoldableExceptionDebuggerManagerListener implements DebuggerM
      */
     @Override
     public void sessionCreated(DebuggerSession session) {
-        LOG.info("Moldable Exceptions: debugger session created: " + session.getSessionName());
-
         DebugProcessImpl debuggeeProcess = session.getProcess();
         // The listener lives as long as the debug process; it is dropped with it.
         debuggeeProcess.addDebugProcessListener(new MoldableDebugProcessListener(project, debuggeeProcess));
-
-        LOG.info("Moldable Exceptions: listening for exception stops");
     }
 }

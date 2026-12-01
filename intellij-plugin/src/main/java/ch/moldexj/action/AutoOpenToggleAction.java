@@ -1,7 +1,6 @@
 package ch.moldexj.action;
 
 import ch.moldexj.debugger.MoldableDebugProcessListener;
-import ch.moldexj.debugger.MoldableExceptionDebuggerManagerListener;
 import com.intellij.ide.util.PropertiesComponent;
 import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnActionEvent;
@@ -23,6 +22,6 @@ public final class AutoOpenToggleAction extends DumbAwareToggleAction {
 
     @Override
     public void setSelected(@NotNull AnActionEvent e, boolean state) {
-        PropertiesComponent.getInstance().setValue(MoldableExceptionDebuggerManagerListener.ENABLED_KEY, state, true);
+        PropertiesComponent.getInstance().setValue(MoldableDebugProcessListener.ENABLED_KEY, state, true);
     }
 }

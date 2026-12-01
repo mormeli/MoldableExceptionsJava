@@ -1,4 +1,4 @@
-# moldable-snapshot-rt
+# moldable-views-rt
 
 The code that runs **inside the program whose exceptions are molded**. It gets there in one of two ways: the program
 depends on this module (which brings `moldable-views` along), or the IntelliJ plugin injects it into the paused JVM.

@@ -20,9 +20,11 @@ public final class ChainWalker {
         this.diagnostics = diagnostics;
     }
 
-    /***
+    /**
      * Walks through the throwable collecting all causes and suppressed exceptions on its way.
-     * @return a list of
+     *
+     * @return the exceptions of the chain, the root first, each followed by its cause and then its suppressed
+     *         exceptions; cycles and anything beyond the limits are left out and noted in the diagnostics
      */
     public List<PlannedNode> walk() {
         try {

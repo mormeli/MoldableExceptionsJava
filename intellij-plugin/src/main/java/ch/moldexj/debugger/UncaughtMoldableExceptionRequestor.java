@@ -2,7 +2,6 @@ package ch.moldexj.debugger;
 
 import ch.moldexj.debuggee.DebuggeeMolder;
 import ch.moldexj.debuggee.DebuggeePlan;
-import com.intellij.debugger.engine.DebugProcessImpl;
 import com.intellij.debugger.engine.SuspendContextImpl;
 import com.intellij.debugger.engine.evaluation.EvaluationContextImpl;
 import com.intellij.debugger.engine.events.SuspendContextCommandImpl;
@@ -19,8 +18,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Stops the debugger at the throw of an uncaught exception whose chain is moldable, without any breakpoint.
  *
- * <p>When a debug session attaches, the plugin registers its own exception requestArguments (uncaught only, all exception
- * types) with IntelliJ's requestArguments manager, the same mechanism breakpoints use. The JVM reports "uncaught" at the throw,
+ * <p>When a debug session attaches, the plugin registers its own exception request (uncaught only, all exception
+ * types) with IntelliJ's requests manager, the same mechanism breakpoints use. The JVM reports "uncaught" at the throw,
  * so the program is still alive there. This requestor then asks the program for a plan, like a breakpoint condition, and
  * stops only if an exception in the chain has views: its own {@code @DebugView} methods, or static views declared
  * in a view manifest (e.g. for PatternSyntaxException). Other uncaught exceptions behave exactly as without the plugin.
@@ -39,11 +38,6 @@ public final class UncaughtMoldableExceptionRequestor implements FilteredRequest
 
     public static boolean isEnabled() {
         return PropertiesComponent.getInstance().getBoolean(ENABLED_KEY, true);
-    }
-
-    /** Call on the debugger manager thread, once the VM is attached. */
-    public static void install(Project project, DebugProcessImpl process) {
-
     }
 
     @Override

@@ -42,8 +42,8 @@ public final class HelperLoader {
 
     /** {@link ExceptionMolder} in the debugged program; defines the module first if needed. */
     public static ClassType entryClass(EvaluationContextImpl context, VirtualMachine vm) throws EvaluateException {
-        // Try to fetch a cached class type of our entry class.
-        // We do so using the uniqueID of the class loaded of the class whose method is running in the current frame.
+        // The cached entry class, keyed by the uniqueID of the class loader of the class whose method is running in
+        // the current frame.
         ClassLoaderReference classLoader = context.getClassLoader();
         long key = classLoader == null ? 0 : classLoader.uniqueID();
         synchronized (LOADED) {
