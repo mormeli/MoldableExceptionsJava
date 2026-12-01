@@ -13,13 +13,16 @@ import com.intellij.debugger.engine.DebuggerUtils;
 import com.intellij.debugger.engine.SuspendContextImpl;
 import com.intellij.debugger.engine.evaluation.EvaluateException;
 import com.intellij.debugger.engine.evaluation.EvaluationContextImpl;
+import com.intellij.debugger.impl.DebuggerUtilsEx;
 import com.intellij.debugger.jdi.ThreadReferenceProxyImpl;
 import com.sun.jdi.ArrayReference;
+import com.sun.jdi.ArrayType;
 import com.sun.jdi.BooleanValue;
 import com.sun.jdi.ClassType;
 import com.sun.jdi.Field;
 import com.sun.jdi.Method;
 import com.sun.jdi.ObjectReference;
+import com.sun.jdi.ReferenceType;
 import com.sun.jdi.StringReference;
 import com.sun.jdi.Value;
 import com.sun.jdi.event.Event;
@@ -74,29 +77,29 @@ public final class DebuggeeMolder {
         return null;
     }
 
-    /** Calls {@code ExceptionMolder.plan(exception)}. Close the plan when done with it. */
+    /**
+     * Calls {@code ExceptionMolder.plan(exception)}. The plan is kept from the garbage collector until the suspend
+     * context resumes: nothing in the program references it, so the GC could take it between {@code plan} and
+     * {@code mold}.
+     */
     public static @NotNull DebuggeePlan plan(
             @NotNull EvaluationContextImpl context,
             @NotNull ObjectReference exception) throws EvaluateException {
         // Inject our helper code into the debuggee.
         ClassType helper = HelperLoader.entryClass(context, exception.virtualMachine());
-        Value result = context.getDebugProcess().invokeMethod(context, helper, method(helper, "plan", PLAN_SIGNATURE),
-                List.of(exception));
+        Method planMethod = method(helper, "plan", PLAN_SIGNATURE);
+        // computeAndKeep: calls again if the result is collected before it is protected
+        Value result = context.computeAndKeep(
+                () -> context.getDebugProcess().invokeMethod(context, helper, planMethod, List.of(exception)));
         if (!(result instanceof ObjectReference plan)) {
             throw new EvaluateException("ExceptionMolder.plan returned " + result);
         }
-        plan.disableCollection();
-        try {
-            // Plain field reads: no invocation, so the stack frames stay valid for the providers.
-            Value moldable = plan.getValue(field(plan, "moldable"));
-            Value requests = plan.getValue(field(plan, "requests"));
-            return new DebuggeePlan(plan,
-                    moldable instanceof BooleanValue b && b.value(),
-                    requests instanceof StringReference json ? requests(json.value()) : List.of());
-        } catch (RuntimeException | EvaluateException e) {
-            plan.enableCollection();
-            throw e;
-        }
+        // Plain field reads: no invocation, so the stack frames stay valid for the providers.
+        Value moldable = plan.getValue(field(plan, "moldable"));
+        Value requests = plan.getValue(field(plan, "requests"));
+        return new DebuggeePlan(plan,
+                moldable instanceof BooleanValue b && b.value(),
+                requests instanceof StringReference json ? requests(json.value()) : List.of());
     }
 
     /**
@@ -115,9 +118,11 @@ public final class DebuggeeMolder {
         ClassType helper = HelperLoader.entryClass(context, plan.reference().virtualMachine());
         Method mold = method(helper, "mold", MOLD_SIGNATURE);
         Value json;
-        try (DebuggeeMirrors mirrors = new DebuggeeMirrors(plan.reference().virtualMachine())) {
-            ArrayReference dataMirror = values.isEmpty() ? null : mirrors.bytes(data);
-            ArrayReference handles = marshaller.handles().isEmpty() ? null : mirrors.objects(marshaller.handles());
+        try {
+            // Both arrays are kept from the garbage collector until the suspend context resumes.
+            ArrayReference dataMirror = values.isEmpty() ? null : DebuggerUtilsEx.mirrorOfByteArray(data, context);
+            ArrayReference handles = marshaller.handles().isEmpty() ? null
+                    : DebuggerUtilsEx.mirrorOfArray(objectArrayType(context), marshaller.handles(), context);
             json = context.getDebugProcess().invokeMethod(context, helper, mold,
                     Arrays.asList(plan.reference(), dataMirror, handles));
         } catch (EvaluateException e) {
@@ -161,6 +166,14 @@ public final class DebuggeeMolder {
             throw new EvaluateException("ExceptionMolder." + name + " not found in the loaded helper");
         }
         return method;
+    }
+
+    private static ArrayType objectArrayType(EvaluationContextImpl context) throws EvaluateException {
+        ReferenceType type = context.getDebugProcess().findClass(context, "java.lang.Object[]", context.getClassLoader());
+        if (!(type instanceof ArrayType arrayType)) {
+            throw new EvaluateException("java.lang.Object[] is not available in the debugged program");
+        }
+        return arrayType;
     }
 
     private static Field field(ObjectReference plan, String name) throws EvaluateException {

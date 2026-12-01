@@ -67,11 +67,10 @@ public final class UncaughtMoldableExceptionRequestor implements FilteredRequest
             EvaluationContextImpl context = new EvaluationContextImpl(suspendContext, suspendContext.getFrameProxy());
             ExceptionEvent exceptionEvent = (ExceptionEvent) event;
             // Only the plan: whether to stop. The snapshot is taken after the stop, by SnapshotCommand.
-            try (DebuggeePlan plan = DebuggeeMolder.plan(context, exceptionEvent.exception())) {
-                LOG.info("Moldable Exceptions: uncaught " + exceptionEvent.exception().referenceType().name()
-                        + ", moldable=" + plan.moldable());
-                return plan.moldable();
-            }
+            DebuggeePlan plan = DebuggeeMolder.plan(context, exceptionEvent.exception());
+            LOG.info("Moldable Exceptions: uncaught " + exceptionEvent.exception().referenceType().name()
+                    + ", moldable=" + plan.moldable());
+            return plan.moldable();
         } catch (Exception | LinkageError e) {
             LOG.warn("Moldable Exceptions: could not check the uncaught exception", e);
             return false; // never stop the program because of a plugin problem

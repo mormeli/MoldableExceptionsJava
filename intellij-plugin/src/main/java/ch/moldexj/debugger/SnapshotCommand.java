@@ -68,13 +68,12 @@ public final class SnapshotCommand extends SuspendContextCommandImpl {
             EvaluationContextImpl context = givenContext != null
                     ? givenContext
                     : new EvaluationContextImpl(suspendContext, suspendContext.getFrameProxy());
-            try (DebuggeePlan plan = DebuggeeMolder.plan(context, exception)) {
-                if (automatic && !plan.moldable()) {
-                    return; // plain exceptions keep IntelliJ's normal behavior
-                }
-                snapshot = DebuggeeMolder.mold(context, plan, new ProviderContextImpl(context, exception,
-                        DebuggeeMolder.throwThread(suspendContext, exception)));
+            DebuggeePlan plan = DebuggeeMolder.plan(context, exception);
+            if (automatic && !plan.moldable()) {
+                return; // plain exceptions keep IntelliJ's normal behavior
             }
+            snapshot = DebuggeeMolder.mold(context, plan, new ProviderContextImpl(context, exception,
+                    DebuggeeMolder.throwThread(suspendContext, exception)));
         } catch (Exception | LinkageError e) {
             // LinkageError: e.g. a library (Gson) not visible to the plugin, or the helper class failing to load.
             LOG.warn("Moldable Exceptions: snapshot failed", e);

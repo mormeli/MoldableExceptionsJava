@@ -152,11 +152,10 @@ classDiagram
   }
 
   class DebuggeePlan {
-    <<record, AutoCloseable>>
+    <<record>>
     +ObjectReference reference
     +boolean moldable
     +List~DataRequest~ requests
-    +close()
   }
 
   class DataRequest {
@@ -171,13 +170,6 @@ classDiagram
   class DebuggeeMarshaller {
     write(List~ProvidedValue~ values) byte[]
     handles() List~ObjectReference~
-  }
-
-  class DebuggeeMirrors {
-    <<AutoCloseable>>
-    string(String s) StringReference
-    bytes(byte[] b) ArrayReference
-    objects(List~ObjectReference~ o) ArrayReference
   }
 
   class DebuggerDataProviders {
@@ -215,7 +207,6 @@ classDiagram
 
   DebuggeeMolder ..> HelperLoader
   DebuggeeMolder ..> DebuggeeMarshaller
-  DebuggeeMolder ..> DebuggeeMirrors
   DebuggeeMolder ..> DebuggerDataProviders
   DebuggeeMolder --> DebuggeePlan : creates
   DebuggeePlan *-- DataRequest
@@ -233,7 +224,7 @@ Pakete:
 
 ```
 ch.moldexj.debuggee      HelperLoader, RuntimeClasses, DebuggeeMolder, DebuggeePlan, DataRequest,
-                         DebuggeeMarshaller, DebuggeeMirrors
+                         DebuggeeMarshaller
 ch.moldexj.data          DebuggerDataProvider, DebuggerDataProviders, ProviderContext, ProvidedValue, AnnotationData
 ch.moldexj.data.impl     ProviderContextImpl
 ch.moldexj.data.frames   StackFramesProvider, StackFramesArguments
@@ -265,10 +256,9 @@ sequenceDiagram
   M->>H: plan(root)   [JDI invoke]
   H->>H: Chain ablaufen, Views zuordnen, Requests sammeln
   H-->>M: MoldPlan (ObjectReference)
-  M->>M: disableCollection(), Felder moldable und requests lesen (kein invoke)
+  M->>M: context.keep (über computeAndKeep), Felder moldable und requests lesen (kein invoke)
   M-->>C: DebuggeePlan
   alt automatic und nicht moldable
-    C->>M: plan.close()
     Note over C: IntelliJ verhält sich wie ohne Plugin
   else
     C->>M: mold(ctx, plan, providerContext)
@@ -282,7 +272,7 @@ sequenceDiagram
     M->>H: mold(plan, byte[], Object[])   [JDI invoke]
     H->>H: Views ausführen, JSON schreiben
     H-->>M: String (JSON)
-    M->>M: Gson → ExceptionSnapshot, plan.close()
+    M->>M: Gson → ExceptionSnapshot
     M-->>C: ExceptionSnapshot
     C->>C: invokeLater: MoldableViewsDialog.open(...)
   end
@@ -307,7 +297,6 @@ sequenceDiagram
   M->>H: plan(root)   [JDI invoke]
   H-->>M: MoldPlan
   M-->>U: DebuggeePlan
-  U->>M: plan.close()
   alt moldable
     U-->>JVM: true → IntelliJ hält an (SUSPEND_ALL)
     JVM->>L: paused(suspendContext)
@@ -380,9 +369,10 @@ die IDE die Daten aufgelöst hat.
 ### 5.1 `DebuggeeMolder.plan(ctx, exception) → DebuggeePlan`
 
 1. `HelperLoader.entryClass(ctx, vm)` (unverändert, Einstiegsklasse jetzt `ExceptionMolder`).
-2. `invokeMethod(ctx, helper, plan, [exception])` → `ObjectReference`.
-3. Sofort `disableCollection()`: Nichts im Programm referenziert den Plan, ohne Schutz könnte ihn der GC vor `mold`
-   einsammeln. `DebuggeePlan.close()` ruft `enableCollection()` (wie `DebuggeeMirrors`).
+2. `context.computeAndKeep(() -> invokeMethod(ctx, helper, plan, [exception]))` → `ObjectReference`.
+3. `computeAndKeep` schützt den Plan vor dem GC: Nichts im Programm referenziert ihn, ohne Schutz könnte ihn der GC
+   vor `mold` einsammeln. IntelliJ gibt ihn frei, wenn der Suspend-Kontext weiterläuft, und ruft `invokeMethod` erneut
+   auf, falls der GC das Ergebnis vor dem Schutz einsammelt. Kein `close()` nötig.
 4. Die Felder `moldable` und `requests` per `ObjectReference.getValue(Field)` lesen: reine JDI-Lesezugriffe, kein invoke.
 5. `requests` (JSON) mit Gson lesen und zu `List<DataRequest>` machen. Die Attributwerte sind getaggte Strings des
    Manifests (`"i:5"`), dekodiert mit `ViewManifest.decodeValue` (wird dafür `public`).
@@ -391,7 +381,8 @@ die IDE die Daten aufgelöst hat.
 
 1. `DebuggerDataProviders.resolveAll(plan.requests(), providerContext)` → `List<ProvidedValue>`, gleiche Reihenfolge.
 2. `DebuggeeMarshaller.write(values)` → `byte[]`, `handles()` → Live-Objekte.
-3. In `DebuggeeMirrors`: `byte[]` und `Object[]` im Debuggee anlegen, `invokeMethod(…, mold, [plan, bytes, handles])`.
+3. `DebuggerUtilsEx.mirrorOfByteArray` und `DebuggerUtilsEx.mirrorOfArray` legen `byte[]` und `Object[]` im Debuggee
+   an (geschützt wie der Plan), dann `invokeMethod(…, mold, [plan, bytes, handles])`.
 4. Gson → `ExceptionSnapshot` (unverändert).
 
 ### 5.3 Daten-API
@@ -428,17 +419,14 @@ public interface DebuggerDataProvider<A> {
 
 ```java
 // UncaughtMoldableExceptionRequestor.processLocatableEvent
-try (DebuggeePlan plan = DebuggeeMolder.plan(context, exceptionEvent.exception())) {
-    return plan.moldable();
-}
+return DebuggeeMolder.plan(context, exceptionEvent.exception()).moldable();
 
 // SnapshotCommand.contextAction
-try (DebuggeePlan plan = DebuggeeMolder.plan(context, exception)) {
-    if (automatic && !plan.moldable()) {
-        return;
-    }
-    snapshot = DebuggeeMolder.mold(context, plan, new ProviderContextImpl(context, exception, throwThread));
+DebuggeePlan plan = DebuggeeMolder.plan(context, exception);
+if (automatic && !plan.moldable()) {
+    return;
 }
+snapshot = DebuggeeMolder.mold(context, plan, new ProviderContextImpl(context, exception, throwThread));
 ```
 
 ## 6. Datenformate und Marshalling
@@ -506,7 +494,8 @@ den Requests.
 |---|---|
 | `runtime.MoldableException` | `runtime.ExceptionMolder` |
 | `SnapshotLoader` | `debuggee.DebuggeeMolder` (+ `DebuggeePlan`, `DataRequest`) |
-| `DebuggeeMarshaller`, `DebuggeeMirrors` (Wurzelpaket) | `debuggee.*` |
+| `DebuggeeMarshaller` (Wurzelpaket) | `debuggee.*` |
+| `DebuggeeMirrors` | entfällt (`DebuggerUtilsEx`, `ClassLoadingUtils` von IntelliJ) |
 | `debugee.*` | `debuggee.*` |
 | `view.request.DataRequestDeclarationProcessor` + `DataRequestProcessor` + `ParameterSource` | `data.DebuggerDataProvider<A>` |
 | `view.request.DataRequestRegistry` | `data.DebuggerDataProviders` |

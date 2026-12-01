@@ -6,8 +6,8 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 
 /**
- * A {@code MoldPlan} in the debugged JVM, protected from its garbage collector until {@link #close()}: nothing in the
- * program references it, so the GC could take it between {@code plan} and {@code mold}.
+ * A {@code MoldPlan} in the debugged JVM. {@link DebuggeeMolder#plan} keeps it from the garbage collector until the
+ * suspend context resumes, so it is valid for {@code mold} in the same suspend context.
  *
  * @param reference the plan in the debugged JVM, passed back to {@code mold}
  * @param moldable  true if an exception of the chain has views of its own
@@ -16,14 +16,5 @@ import java.util.List;
 public record DebuggeePlan(
         @NotNull ObjectReference reference,
         boolean moldable,
-        @NotNull List<DataRequest> requests) implements AutoCloseable {
-
-    @Override
-    public void close() {
-        try {
-            reference.enableCollection();
-        } catch (RuntimeException ignored) {
-            // the VM is gone; nothing to release
-        }
-    }
+        @NotNull List<DataRequest> requests) {
 }
