@@ -45,7 +45,7 @@ public final class ShowMoldableViewsAction extends XDebuggerTreeActionBase {
         }
         EvaluationContextImpl context = ((JavaValue) node.getValueContainer()).getEvaluationContext();
         context.getManagerThread().schedule(
-                new SnapshotCommand(project, context.getSuspendContext(), context, exception, nodeName, false));
+                new SnapshotCommand(project, context.getSuspendContext(), context, exception, null, nodeName, false));
     }
 
     private static ObjectReference objectOf(XValueNodeImpl node) {

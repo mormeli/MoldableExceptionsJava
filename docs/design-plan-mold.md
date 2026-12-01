@@ -298,18 +298,25 @@ sequenceDiagram
   H-->>M: MoldPlan
   M-->>U: DebuggeePlan
   alt moldable
+    U->>L: plans.put(exception, plan)
     U-->>JVM: true → IntelliJ hält an (SUSPEND_ALL)
     JVM->>L: paused(suspendContext)
-    L->>C: schedule(SnapshotCommand, automatic)
-    Note over C: weiter wie 3.1
+    L->>C: schedule(SnapshotCommand, automatic, plans.remove(exception))
+    Note over C: weiter wie 3.1, aber ohne zweites plan
   else nicht moldable
     U-->>JVM: false → Programm läuft weiter, als gäbe es das Plugin nicht
   end
 ```
 
-Heute nimmt der Requestor einen ganzen Snapshot, und `SnapshotCommand` nimmt danach noch einen. Neu ruft der Requestor
-nur `plan` auf: kein Auflösen von Daten, kein Rendering. `plan` läuft beim Stop also zweimal; dank `ViewCatalog`-Cache
-ist das billig, und es muss kein Plan zwischen zwei Debugger-Commands weitergereicht werden.
+Der Requestor ruft nur `plan` auf: kein Auflösen von Daten, kein Rendering. Den Plan einer moldable Exception legt er
+in eine Map des `MoldableDebugProcessListener` (eine pro Debug-Session), `paused` nimmt ihn dort heraus und gibt ihn dem
+`SnapshotCommand`, der dann nur noch `mold` aufruft. Das geht, weil `computeAndKeep` das Plan-Objekt bis zum Resume vor
+dem GC schützt; bei jedem `resumed` wird die Map geleert, damit kein Plan einen Resume überlebt (etwa wenn das
+automatische Öffnen aus ist und niemand ihn abholt). Ohne Plan in der Map (Exception-Breakpoint, "Show Moldable Views")
+rechnet `SnapshotCommand` ihn selbst.
+
+Ursprünglich lief `plan` beim Stop zweimal, damit kein Plan zwischen zwei Debugger-Commands weitergereicht werden muss;
+dank `ViewCatalog`-Cache war das billig (im PatternDemo rund 50 ms für den ganzen Stop samt Snapshot).
 
 ## 4. Debuggee im Detail
 
@@ -528,7 +535,7 @@ den Requests.
 1. Runtime: `ParameterDeclaration`, `ViewCatalog`, `RequestTable`, `MoldPlan`, `PlannedNode`, `PlannedView`, `ViewRunner`;
    `ChainWalker` auf reines Ablaufen umbauen; `ExceptionMolder.plan` und `mold`; `ViewSpec` löschen.
 2. Plugin: `DebuggeeMolder`, `DebuggeePlan`, `DataRequest`; `SnapshotLoader` löschen.
-3. Aufrufer: `UncaughtMoldableExceptionRequestor` nur `plan`, `SnapshotCommand` `plan` + `mold`.
+3. Aufrufer: `UncaughtMoldableExceptionRequestor` nur `plan`, `SnapshotCommand` `mold` (und `plan`, falls keiner mitkommt).
    **Test:** Stop mit `@StackFrames` und Locals, View an einer Cause, Uncaught-Stop, `@PsiQuery`.
 4. Löschen: `view.finder.*`, `View`, `Parameter`, `ParameterSource`, `ExceptionDataRequestDeclarationProcessor`.
 5. Daten-API: `DebuggerDataProvider`, `DebuggerDataProviders`, Pakete und Namen nach Abschnitt 7 (eigener Commit).

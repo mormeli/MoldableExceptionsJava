@@ -28,12 +28,15 @@ public final class SnapshotCommand extends SuspendContextCommandImpl {
     private final Project project;
     private final @Nullable EvaluationContextImpl givenContext;
     private final ObjectReference exception;
+    private final @Nullable DebuggeePlan knownPlan;
     private final String origin;
     private final boolean automatic;
 
     /**
      * @param givenContext evaluation context of a Variables-view value, or null to build one for the current frame
-     * @param automatic    true when opened by an exception breakpoint: then only moldable chains open a dialog, and
+     * @param knownPlan    the plan of {@code exception} if it was computed in this same pause (the uncaught-exception
+     *                     check), or null to compute it here
+     * @param automatic   true when opened by an exception breakpoint: then only moldable chains open a dialog, and
      *                     failures are logged instead of shown
      */
     public SnapshotCommand(
@@ -41,12 +44,14 @@ public final class SnapshotCommand extends SuspendContextCommandImpl {
             @NotNull SuspendContextImpl suspendContext,
             @Nullable EvaluationContextImpl givenContext,
             @NotNull ObjectReference exception,
+            @Nullable DebuggeePlan knownPlan,
             @NotNull String origin,
             boolean automatic) {
         super(suspendContext);
         this.project = project;
         this.givenContext = givenContext;
         this.exception = exception;
+        this.knownPlan = knownPlan;
         this.origin = origin;
         this.automatic = automatic;
     }
@@ -68,7 +73,7 @@ public final class SnapshotCommand extends SuspendContextCommandImpl {
             EvaluationContextImpl context = givenContext != null
                     ? givenContext
                     : new EvaluationContextImpl(suspendContext, suspendContext.getFrameProxy());
-            DebuggeePlan plan = DebuggeeMolder.plan(context, exception);
+            DebuggeePlan plan = knownPlan != null ? knownPlan : DebuggeeMolder.plan(context, exception);
             if (automatic && !plan.moldable()) {
                 return; // plain exceptions keep IntelliJ's normal behavior
             }

@@ -9,11 +9,13 @@ import com.intellij.debugger.settings.DebuggerSettings;
 import com.intellij.debugger.ui.breakpoints.FilteredRequestor;
 import com.intellij.ide.util.PropertiesComponent;
 import com.intellij.openapi.diagnostic.Logger;
-import com.intellij.openapi.project.Project;
+import com.sun.jdi.ObjectReference;
 import com.sun.jdi.event.ExceptionEvent;
 import com.sun.jdi.event.LocatableEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Map;
 
 /**
  * Stops the debugger at the throw of an uncaught exception whose chain is moldable, without any breakpoint.
@@ -30,10 +32,14 @@ public final class UncaughtMoldableExceptionRequestor implements FilteredRequest
 
     private static final Logger LOG = Logger.getInstance(UncaughtMoldableExceptionRequestor.class);
 
-    private final Project project;
+    private final Map<ObjectReference, DebuggeePlan> plans;
 
-    public UncaughtMoldableExceptionRequestor(Project project) {
-        this.project = project;
+    /**
+     * @param plans where the plan of a moldable exception is left for the snapshot after the stop, so it is not
+     *              computed twice; see {@link MoldableDebugProcessListener}
+     */
+    public UncaughtMoldableExceptionRequestor(@NotNull Map<ObjectReference, DebuggeePlan> plans) {
+        this.plans = plans;
     }
 
     public static boolean isEnabled() {
@@ -61,9 +67,14 @@ public final class UncaughtMoldableExceptionRequestor implements FilteredRequest
             EvaluationContextImpl context = new EvaluationContextImpl(suspendContext, suspendContext.getFrameProxy());
             ExceptionEvent exceptionEvent = (ExceptionEvent) event;
             // Only the plan: whether to stop. The snapshot is taken after the stop, by SnapshotCommand.
-            DebuggeePlan plan = DebuggeeMolder.plan(context, exceptionEvent.exception());
-            LOG.info("Moldable Exceptions: uncaught " + exceptionEvent.exception().referenceType().name()
+            ObjectReference exception = exceptionEvent.exception();
+            DebuggeePlan plan = DebuggeeMolder.plan(context, exception);
+            LOG.info("Moldable Exceptions: uncaught " + exception.referenceType().name()
                     + ", moldable=" + plan.moldable());
+            if (plan.moldable()) {
+                // Kept from the GC until the program resumes, so it is still valid at the snapshot after the stop.
+                plans.put(exception, plan);
+            }
             return plan.moldable();
         } catch (Exception | LinkageError e) {
             LOG.warn("Moldable Exceptions: could not check the uncaught exception", e);

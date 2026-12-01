@@ -59,8 +59,8 @@
                     description="Stop at the throw of an uncaught exception whose chain has views, without any breakpoint"/>
             <action id="Moldable.AutoOpen"
                     class="ch.moldexj.action.AutoOpenToggleAction"
-                    text="Moldable: Open Views at Exception Breakpoints"
-                    description="Open the moldable views automatically when the debugger stops on a moldable exception"/>
+                    text="Moldable: Open Views Automatically"
+                    description="Open the moldable views when the debugger stops on a moldable exception, at a breakpoint or at an uncaught stop"/>
             <add-to-group group-id="RunMenu" anchor="last"/>
         </group>
 

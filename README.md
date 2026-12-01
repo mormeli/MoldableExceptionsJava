@@ -150,7 +150,7 @@ that needed the debugger stay `unavailable`. **Reload** reads the file again. Tr
 | --- | --- | --- |
 | `moldable-views` | your app (Java 8+) | `@DebugView` and `DebugViews.text / diff / table`: what you need to write views. With this module alone, the plugin injects the runtime when you debug. |
 | `moldable-views-processor` | your build (javac 8+) | Annotation processor that writes the view manifest. |
-| `moldable-views-rt` | your app, as a dependency (it brings `moldable-views` along) or injected by the plugin | The runtime. `ExceptionMolder`: `plan` finds the views of the chain and the debugger data they need, `mold` calls the `@DebugView` methods with their parameters and returns one JSON string. Also home of `ViewManifest`, the manifest format the processor, the plugin and the helper share. See [its README](moldable-snapshot-rt/README.md). |
+| `moldable-views-rt` | your app, as a dependency (it brings `moldable-views` along) or injected by the plugin | The runtime. `ExceptionMolder`: `plan` finds the views of the chain and the debugger data they need, `mold` calls the `@DebugView` methods with their parameters and returns one JSON string. Also home of `ViewManifest`, the manifest format the processor, the plugin and the helper share. See [its README](moldable-views-rt/README.md). |
 | `intellij-plugin` | IntelliJ IDEA | Loads the helper into the paused JVM, shows the dialog, opens it automatically at exception stops. Reads log files with `[moldex]` lines (tool window Moldable Log). |
 | `samples/checkout-demo` | – | Throws an `ApiContractMismatchException`, wraps it in an `IllegalStateException` that nothing catches. |
 
@@ -168,7 +168,9 @@ breakpoint condition, and stops only if the chain has views. Uncaught exceptions
 your breakpoint settings are not touched. Switch it off with **Run → Moldable: Stop at Uncaught Moldable Exceptions**.
 
 You can also open the views by hand: right-click any exception in the Variables view → **Show Moldable Views**.
-**Run → Moldable: Open Views at Exception Breakpoints** controls whether the dialog opens automatically at a stop.
+**Run → Moldable: Open Views Automatically** controls whether the dialog opens by itself when the debugger stops on a
+moldable exception, at one of your exception breakpoints or at the stop without a breakpoint. Off, the debugger just
+stops there, and **Show Moldable Views** opens the views by hand.
 
 ## Why the stop is at the throw site
 
@@ -200,7 +202,7 @@ the program alive, and the helper can run there. One run is enough, and caught e
 
 ## Status: what was tested
 
-- `moldable-views`, `moldable-snapshot-rt` and the ch were compiled (Java 8 bytecode) and run here. The snapshot
+- `moldable-views`, `moldable-views-rt` and the ch were compiled (Java 8 bytecode) and run here. The snapshot
   of the ch was checked: chain, cause and suppressed exception, the three views, built-in views. So were the
   guards: a view that throws, a view that returns null, a broken `getMessage()`, a cycle, and a project's own
   `@DebugView` annotation.

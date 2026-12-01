@@ -7,7 +7,7 @@ import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.project.DumbAwareToggleAction;
 import org.jetbrains.annotations.NotNull;
 
-/** Run → "Moldable: Open Views at Exception Breakpoints" (on by default). */
+/** Run → "Moldable: Open Views Automatically" (on by default): at exception breakpoints and at the uncaught stop. */
 public final class AutoOpenToggleAction extends DumbAwareToggleAction {
 
     @Override
